@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 from pathlib import Path
 
 from ..camp.merchant import Merchant
 from ..combat.outcome import Outcome
+from ..core.game_errors import HeroAlreadyExistsError, HeroNotFoundError
 from ..core.unknown_code_error import UnknownCodeError
 from ..event.game_event import GameEvent
 from ..event.game_event_publisher import GameEventPublisher
@@ -9,13 +12,16 @@ from ..event.game_event_type import GameEventType
 from ..hero.hero import Hero
 from ..hero.hero_class import HeroClass
 from ..item.default_catalog import (
-    CHAINMAIL, ELVEN_BOW, EMBER_STAFF, IRON_SWORD, PLATE_ARMOR, create_default_catalog,
+    CHAINMAIL, ELVEN_BOW, EMBER_STAFF, IRON_SWORD, PLATE_ARMOR,
+    create_default_catalog,
 )
 from ..item.item import Item
+from ..item.item_catalog import ItemCatalog
 from ..progress.achievement_tracker import AchievementTracker
 from ..progress.expedition_journal import ExpeditionJournal
 from ..storage.caching_hero_repository import CachingHeroRepository
 from ..storage.file_hero_repository import FileHeroRepository
+from ..storage.hero_repository import HeroRepository
 from ..tactic.aggressive_tactic import AggressiveTactic
 from ..tactic.balanced_tactic import BalancedTactic
 from ..tactic.cautious_tactic import CautiousTactic
@@ -29,19 +35,20 @@ from ..world.location_registry import LocationRegistry
 
 
 class GameFacade:
-    def __init__(self, save_file: Path) -> None:
-        self._catalog = create_default_catalog()
+    def __init__(self, catalog: ItemCatalog, repository: HeroRepository) -> None:
+        self._catalog = catalog
         self._locations = LocationRegistry([
             Forest(self._catalog),
             HauntedManor(self._catalog),
             Crypt(self._catalog),
             DragonLair(self._catalog),
         ])
-        self.tactics = (BalancedTactic(), AggressiveTactic(), CautiousTactic())
+        self._tactics = (BalancedTactic(), AggressiveTactic(), CautiousTactic())
         self._merchant = Merchant(self._catalog, [
             IRON_SWORD, ELVEN_BOW, EMBER_STAFF, CHAINMAIL, PLATE_ARMOR,
         ])
-        self._heroes = CachingHeroRepository(FileHeroRepository(save_file, self._catalog))
+        self._heroes = repository
+
         self._events = GameEventPublisher()
         self._journal = ExpeditionJournal()
         achievements = AchievementTracker()
@@ -49,6 +56,12 @@ class GameFacade:
         self._events.subscribe(GameEventType.LEVEL_UP, achievements)
         self._events.subscribe(GameEventType.VICTORY, self._journal)
         self._events.subscribe(GameEventType.DEFEAT, self._journal)
+
+    @classmethod
+    def from_file(cls, save_file: Path) -> "GameFacade":
+        catalog = create_default_catalog()
+        repository = CachingHeroRepository(FileHeroRepository(save_file, catalog))
+        return cls(catalog, repository)
 
     @property
     def hero_classes(self):
@@ -65,8 +78,12 @@ class GameFacade:
     def get_location(self, code: str):
         return self._locations.get(code)
 
+    @property
+    def tactics(self):
+        return self._tactics
+
     def get_tactic(self, code: str) -> Tactic:
-        for tactic in self.tactics:
+        for tactic in self._tactics:
             if tactic.code == code:
                 return tactic
         raise UnknownCodeError("Тактика", code)
@@ -85,12 +102,12 @@ class GameFacade:
     def get_hero(self, name: str) -> Hero:
         hero = self._heroes.find_by_name(name)
         if hero is None:
-            raise ValueError("Героя с именем " + name + " нет")
+            raise HeroNotFoundError(name)
         return hero
 
     def create_hero(self, name: str, code: str) -> Hero:
         if self._heroes.find_by_name(name) is not None:
-            raise ValueError("Герой с именем " + name + " уже есть")
+            raise HeroAlreadyExistsError(name)
         hero_class = HeroClass.by_code(code)
         hero = (
             Hero.Builder()

@@ -18,24 +18,26 @@ EXPERIENCE_PER_LEVEL = 100
 
 
 class Hero(Combatant):
+
     def __init__(self, builder: Hero.Builder) -> None:
-        self._name = builder.name
-        self._hero_class = builder.hero_class
+        self._name: str = builder.name
+        self._hero_class: HeroClass = builder.hero_class
         self._level = builder.level
         self._experience = builder.experience
         self._gold = builder.gold
-        self._weapon = builder.weapon
-        self._armor = builder.armor
+        self._weapon: Weapon = builder.weapon
+        self._armor: Armor = builder.armor
         self._inventory = list(builder.inventory)
         self._achievements = list(dict.fromkeys(builder.achievements))
         self.rest()
 
     class Builder:
+
         def __init__(self) -> None:
-            self.name = None
-            self.hero_class = None
-            self.weapon = None
-            self.armor = None
+            self.name: str | None = None
+            self.hero_class: HeroClass | None = None
+            self.weapon: Weapon | None = None
+            self.armor: Armor | None = None
             self.level = 1
             self.gold = STARTING_GOLD
             self.experience = 0
@@ -102,7 +104,11 @@ class Hero(Combatant):
 
     def roll_damage(self) -> Hit:
         hit = self._weapon.roll_damage()
-        return Hit(hit.damage + (self._level - 1) * DAMAGE_PER_LEVEL, hit.critical)
+        return Hit(hit.damage + self.level_damage_bonus, hit.critical)
+
+    @property
+    def level_damage_bonus(self) -> int:
+        return (self._level - 1) * DAMAGE_PER_LEVEL
 
     def receive_hit(self, amount: int) -> Damage:
         damage = Damage(amount)

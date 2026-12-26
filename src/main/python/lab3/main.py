@@ -16,7 +16,7 @@ VIEW = ConsoleView()
 def main() -> None:
     save_file = Path("saves") / "heroes.json"
     print("Файл сохранения: " + str(save_file.resolve()))
-    game = GameFacade(save_file)
+    game = GameFacade.from_file(save_file)
     hero = choose_hero(game)
     print(f"{hero.name} разбивает лагерь на опушке мистического леса.")
 
